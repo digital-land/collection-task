@@ -6,7 +6,11 @@ from concurrent.futures import ThreadPoolExecutor
 from digital_land.collection import Collection
 
 from collection_task.downloading import download_file
-from collection_task.filtering import build_dataset_resource_pairs
+from collection_task.filtering import (
+    apply_offset_and_limit,
+    build_dataset_resource_pairs,
+    load_state_resources,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +23,9 @@ def download_dataset_resource(
     dataset_resource_dir="var/dataset-resource/",
     dataset=None,
     max_threads=4,
+    state_path=None,
+    offset=None,
+    limit=None,
 ):
     """Download dataset resource log files for all resources in the collection.
 
@@ -28,6 +35,9 @@ def download_dataset_resource(
 
     404s for resources that have never been processed are expected and ignored.
 
+    A transform batch passes state_path, offset and limit to download only the logs
+    for its own slice of state.json.
+
     Args:
         collection_dir: Path to the collection directory
         bucket: S3 bucket name (optional if base_url provided)
@@ -36,6 +46,9 @@ def download_dataset_resource(
         dataset_resource_dir: Local directory to store dataset resource logs
         dataset: Optional dataset name to filter downloads
         max_threads: Maximum concurrent download threads
+        state_path: Optional path to state.json for the ordered resource list; requires dataset
+        offset: Optional offset into the ordered resource list
+        limit: Optional number of resources from the ordered resource list
 
     Returns:
         Tuple of (downloaded_count, not_found_count)
@@ -43,11 +56,17 @@ def download_dataset_resource(
     if not bucket and not base_url:
         raise ValueError("Either bucket or base_url must be provided")
 
-    collection = Collection(name=None, directory=collection_dir)
-    collection.load()
-
-    dataset_resource_map = collection.dataset_resource_map()
-    pairs = build_dataset_resource_pairs(dataset_resource_map, dataset=dataset)
+    if state_path:
+        if not dataset:
+            raise ValueError("dataset is required when state_path is provided")
+        pairs = load_state_resources(state_path, dataset=dataset)
+    else:
+        collection = Collection(name=None, directory=collection_dir)
+        collection.load()
+        pairs = build_dataset_resource_pairs(
+            collection.dataset_resource_map(), dataset=dataset
+        )
+    pairs = apply_offset_and_limit(pairs, offset=offset, limit=limit, dataset=dataset)
 
     logger.info(f"Downloading dataset resource logs for {len(pairs)} resources...")
 
@@ -127,6 +146,14 @@ def download_dataset_resource(
     help="Maximum number of concurrent download threads",
 )
 @click.option(
+    "--state-path",
+    default=None,
+    type=click.Path(exists=True),
+    help="Path to state.json for the ordered resource list (requires --dataset)",
+)
+@click.option("--offset", default=None, type=int, help="Offset for filtering resources")
+@click.option("--limit", default=None, type=int, help="Limit for filtering resources")
+@click.option(
     "--quiet",
     is_flag=True,
     help="Suppress progress output (only show warnings and errors)",
@@ -144,6 +171,9 @@ def run_command(
     dataset_resource_dir,
     dataset,
     max_threads,
+    state_path,
+    offset,
+    limit,
     quiet,
     debug,
 ):
@@ -174,6 +204,9 @@ def run_command(
             dataset_resource_dir=dataset_resource_dir,
             dataset=dataset,
             max_threads=max_threads,
+            state_path=state_path,
+            offset=offset,
+            limit=limit,
         )
         click.echo(
             f"Done: {downloaded} logs downloaded, {not_found} not found (will be processed)"
