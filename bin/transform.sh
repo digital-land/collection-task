@@ -67,7 +67,7 @@ fi
 if [ -z "$REPROCESS" ]; then
     echo "Step 4b: Downloading dataset resource logs..."
 
-    DATASET_RESOURCE_CMD="python bin/download_dataset_resource.py --collection-dir $COLLECTION_DIR --collection-name $COLLECTION_NAME --dataset-resource-dir $DATASET_RESOURCE_DIR"
+    DATASET_RESOURCE_CMD="python bin/download_dataset_resource.py --collection-dir $COLLECTION_DIR --collection-name $COLLECTION_NAME --dataset-resource-dir $DATASET_RESOURCE_DIR --state-path $STATE_PATH"
 
     if [ -n "$COLLECTION_DATASET_BUCKET_NAME" ]; then
         DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --bucket $COLLECTION_DATASET_BUCKET_NAME"
@@ -80,6 +80,14 @@ if [ -z "$REPROCESS" ]; then
 
     if [ -n "$DATASET" ]; then
         DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --dataset $DATASET"
+    fi
+
+    if [ -n "$TRANSFORMATION_OFFSET" ]; then
+        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --offset $TRANSFORMATION_OFFSET"
+    fi
+
+    if [ -n "$TRANSFORMATION_LIMIT" ]; then
+        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --limit $TRANSFORMATION_LIMIT"
     fi
 
     echo "Command: $DATASET_RESOURCE_CMD"
