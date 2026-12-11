@@ -228,6 +228,9 @@ def build_dataset_package(
     logger.info(f"Loading tables from {base_path} into {output_path}")
     conn = duckdb.connect()
     conn.execute("INSTALL httpfs; LOAD httpfs;")
+    conn.execute("SET http_retries = 10;")
+    conn.execute("SET http_retry_wait_ms = 1000;")
+    conn.execute("SET http_retry_backoff = 2;")
     conn.execute("INSTALL sqlite; LOAD sqlite;")
     if isinstance(base_path, S3Path) or isinstance(
         AnyPath(collection_data_path), S3Path
