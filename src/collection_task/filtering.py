@@ -4,9 +4,8 @@ import json
 import logging
 from typing import Dict, List, Optional, Tuple
 
-from digital_land import __version__ as dl_version
-from digital_land.utils.hash_utils import hash_directory
-from digital_land.utils.dataset_resource_utils import resource_needs_processing
+from digital_land.utils.dataset_resource_utils import needs_transform
+from digital_land.utils.transform_keys import transform_keys
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +130,7 @@ def select_resources_to_process(
 
     If state_path is provided, the stable ordered list from state.json is used
     as the base for offset/limit. Otherwise falls back to building from
-    dataset_resource_map. The skip check (resource_needs_processing) is always
+    dataset_resource_map. The skip check (needs_transform) is always
     applied after offset/limit so batch boundaries remain stable.
 
     1. Build the ordered list (from state.json if available, else dataset_resource_map)
@@ -163,20 +162,12 @@ def select_resources_to_process(
     pairs = apply_offset_and_limit(pairs, offset=offset, limit=limit, dataset=dataset)
 
     if not reprocess:
-        config_hash = hash_directory(pipeline_dir)
-        specification_hash = hash_directory(specification_dir)
+        keys = transform_keys(pipeline_dir, specification_dir, strict=True)
         before_skip = len(pairs)
         pairs = [
             (ds, resource)
             for ds, resource in pairs
-            if resource_needs_processing(
-                dataset_resource_dir,
-                ds,
-                resource,
-                dl_version,
-                config_hash,
-                specification_hash,
-            )
+            if needs_transform(dataset_resource_dir, ds, resource, keys)
         ]
         skipped = before_skip - len(pairs)
         logger.info(

@@ -1,10 +1,17 @@
 """Unit tests for collection_task.filtering"""
 
+from dataclasses import replace
+
 import pytest
+from digital_land.log import DatasetResourceLog
+from digital_land.utils.transform_keys import TransformKeys
+
+from collection_task import filtering
 from collection_task.filtering import (
     build_redirect_map,
     build_dataset_resource_pairs,
     apply_offset_and_limit,
+    select_resources_to_process,
 )
 
 
@@ -147,3 +154,78 @@ def test_apply_offset_and_limit_handles_no_offset_or_limit():
     result = apply_offset_and_limit(pairs)
 
     assert result == pairs
+
+
+# Test select_resources_to_process
+
+DATASET_RESOURCE_MAP = {"ds-a": ["res-1", "res-2", "res-3"]}
+
+KEYS = TransformKeys(
+    code_version="0.1.1.dev275+g9dc788eb2",
+    config_hash="config-hash",
+    specification_hash="specification-hash",
+    transform_version="transform-version",
+    organisation_hash="organisation-hash",
+)
+
+
+@pytest.fixture
+def current_keys(monkeypatch):
+    monkeypatch.setattr(filtering, "transform_keys", lambda *args, **kwargs: KEYS)
+    return KEYS
+
+
+def write_log(dataset_resource_dir, resource, keys):
+    log = DatasetResourceLog(dataset="ds-a", resource=resource)
+    log.config_hash = keys.config_hash
+    log.specification_hash = keys.specification_hash
+    log.transform_version = keys.transform_version
+    path = dataset_resource_dir / "ds-a" / f"{resource}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    log.save(path)
+
+
+def test_select_resources_to_process_skips_resources_whose_log_matches_the_keys(
+    tmp_path, current_keys
+):
+    write_log(tmp_path, "res-1", current_keys)
+    write_log(tmp_path, "res-2", replace(current_keys, transform_version="older"))
+
+    result = select_resources_to_process(
+        DATASET_RESOURCE_MAP, str(tmp_path), "pipeline/", "specification/"
+    )
+
+    assert result == [("ds-a", "res-2"), ("ds-a", "res-3")]
+
+
+def test_select_resources_to_process_reprocess_selects_every_resource(
+    tmp_path, current_keys
+):
+    write_log(tmp_path, "res-1", current_keys)
+
+    result = select_resources_to_process(
+        DATASET_RESOURCE_MAP,
+        str(tmp_path),
+        "pipeline/",
+        "specification/",
+        reprocess=True,
+    )
+
+    assert result == [("ds-a", "res-1"), ("ds-a", "res-2"), ("ds-a", "res-3")]
+
+
+def test_select_resources_to_process_skips_after_offset_and_limit(
+    tmp_path, current_keys
+):
+    write_log(tmp_path, "res-1", current_keys)
+
+    result = select_resources_to_process(
+        DATASET_RESOURCE_MAP,
+        str(tmp_path),
+        "pipeline/",
+        "specification/",
+        offset=0,
+        limit=2,
+    )
+
+    assert result == [("ds-a", "res-2")]
