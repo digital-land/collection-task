@@ -62,39 +62,36 @@ else
     fi
 fi
 
-# Download dataset resource logs (used to skip already up-to-date resources within a batch)
-# Skipped when REPROCESS is set - logs will be freshly written by the transform step
-if [ -z "$REPROCESS" ]; then
-    echo "Step 4b: Downloading dataset resource logs..."
+# Download this batch's dataset resource logs. Normally they decide which resources are
+# already up to date. With REPROCESS every resource is transformed, and the logs let the
+# transform record whether each resource's output changed.
+echo "Step 4b: Downloading dataset resource logs..."
 
-    DATASET_RESOURCE_CMD="python bin/download_dataset_resource.py --collection-dir $COLLECTION_DIR --collection-name $COLLECTION_NAME --dataset-resource-dir $DATASET_RESOURCE_DIR --state-path $STATE_PATH"
+DATASET_RESOURCE_CMD="python bin/download_dataset_resource.py --collection-dir $COLLECTION_DIR --collection-name $COLLECTION_NAME --dataset-resource-dir $DATASET_RESOURCE_DIR --state-path $STATE_PATH"
 
-    if [ -n "$COLLECTION_DATASET_BUCKET_NAME" ]; then
-        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --bucket $COLLECTION_DATASET_BUCKET_NAME"
-    elif [ -n "$DATASTORE_URL" ]; then
-        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --base-url $DATASTORE_URL"
-    else
-        echo "Error: Either COLLECTION_DATASET_BUCKET_NAME or DATASTORE_URL must be set"
-        exit 1
-    fi
-
-    if [ -n "$DATASET" ]; then
-        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --dataset $DATASET"
-    fi
-
-    if [ -n "$TRANSFORMATION_OFFSET" ]; then
-        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --offset $TRANSFORMATION_OFFSET"
-    fi
-
-    if [ -n "$TRANSFORMATION_LIMIT" ]; then
-        DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --limit $TRANSFORMATION_LIMIT"
-    fi
-
-    echo "Command: $DATASET_RESOURCE_CMD"
-    eval $DATASET_RESOURCE_CMD
+if [ -n "$COLLECTION_DATASET_BUCKET_NAME" ]; then
+    DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --bucket $COLLECTION_DATASET_BUCKET_NAME"
+elif [ -n "$DATASTORE_URL" ]; then
+    DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --base-url $DATASTORE_URL"
 else
-    echo "Step 4b: Skipping dataset resource log download - REPROCESS is set, logs will be written fresh"
+    echo "Error: Either COLLECTION_DATASET_BUCKET_NAME or DATASTORE_URL must be set"
+    exit 1
 fi
+
+if [ -n "$DATASET" ]; then
+    DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --dataset $DATASET"
+fi
+
+if [ -n "$TRANSFORMATION_OFFSET" ]; then
+    DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --offset $TRANSFORMATION_OFFSET"
+fi
+
+if [ -n "$TRANSFORMATION_LIMIT" ]; then
+    DATASET_RESOURCE_CMD="$DATASET_RESOURCE_CMD --limit $TRANSFORMATION_LIMIT"
+fi
+
+echo "Command: $DATASET_RESOURCE_CMD"
+eval $DATASET_RESOURCE_CMD
 
 # Step 5: Download resources
 echo "Step 5: Downloading resources..."
